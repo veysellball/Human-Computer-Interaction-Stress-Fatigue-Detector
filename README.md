@@ -14,6 +14,8 @@ This system collects behavioral telemetry in 20-second windows from a user's des
 
 - [About](#about)
 - [Features](#features)
+- [Results](#results)
+- [Limitations](#limitations)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
@@ -39,6 +41,27 @@ When a user reports their current state via the UI ("I'm stressed right now"), t
 - **Cognitive session snapshot** — on session end, the API returns a summary: stress distribution, peak stress timestamps, and a Flow Score.
 - **47-feature extraction** — mouse velocity, click rate, backspace error rate, active/passive time ratio, rolling means, and more.
 
+## Results
+
+Offline model selection, run before the system was built, on **554 self-labelled 20-second windows from 2 users**. Both targets are binary (`Stressed` / `Not_Stressed`, `Fatigued` / `Not_Fatigued`) and imbalanced, so the metric is **balanced accuracy** (chance = 0.50). 14 algorithms were compared (Random Forest, Gradient Boosting, XGBoost, LightGBM, AdaBoost, SVM, KNN, logistic regression, MLP and others).
+
+| Approach | Cross-validation | Stress (balanced acc.) | Fatigue (balanced acc.) |
+|---|---|---|---|
+| One shared global model (Random Forest) | 5-fold, grouped by time segment | 0.60 | 0.77 |
+| **Per-user models (Random Forest, 300 trees)** | 5-fold within each user, shuffled | **0.67** | **0.78** |
+
+- **Fatigue is learnable; stress is harder.** Fatigue reaches 0.77–0.78 with either approach, while stress stays at 0.60–0.67.
+- **Random Forest was chosen** because it was the best or within 0.01 of the best on both targets, and it is fast enough to retrain inside the API: about **330 ms to train, 40 ms to predict, 2.9 MB on disk** per user.
+- **The per-user gain on stress is not yet proven.** The two rows were scored with different cross-validation schemes (see Limitations), so part of the 0.07 gap may be leakage rather than personalisation.
+
+## Limitations
+
+- **Two users.** 554 windows from two people cannot show that the models generalise to new users.
+- **Optimistic per-user scores.** Per-user folds were shuffled, so neighbouring 20-second windows from the same session can land in both train and test, and per-user normalisation was fitted before the split. Grouped, time-ordered folds inside each user are the fair next test.
+- **Self-reported labels.** Stress and fatigue come from the user's own reports, with no physiological ground truth.
+- **Not reproducible from this repo.** The training data is personal telemetry and is not published; only the trained global model (`models/global_base_model.pkl`) is included.
+- **Demo setting.** `TRAIN_THRESHOLD_ROWS` is set to `2` so a personal model appears quickly in a demo; it is far too low for real use.
+
 ## Tech Stack
 
 - **Backend:** Python 3.11, FastAPI, Uvicorn
@@ -61,12 +84,12 @@ ml_integration/
 ├── requirements.txt
 ├── train_final.py        # One-off script to train / retrain the global base model
 ├── migrate_csv_to_db.py  # Migrates legacy CSV data into PostgreSQL
-├── test_pipeline.py      # Pipeline unit tests
-├── test_telemetry_accuracy.py
-├── data/                 # Per-user CSV snapshots (legacy) and pooled data
+├── test_pipeline.py      # Label mapping and model selection tests (no DB needed)
+├── test_telemetry_accuracy.py  # Feature extractor test + live API test (skipped if the API is down)
+├── data/                 # Local per-user CSVs (gitignored, never committed)
 ├── models/               # Serialized .pkl model files
 │   ├── global_base_model.pkl
-│   └── user_model_<user_id>.pkl
+│   └── user_model_<user_id>.pkl   # created at runtime, gitignored
 └── frontend/
     ├── index.html
     ├── app.jsx
@@ -84,8 +107,8 @@ ml_integration/
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/your-repo.git
-cd your-repo/ml_integration
+git clone https://github.com/veysellball/Human-Computer-Interaction-Stress-Fatigue-Detector.git
+cd Human-Computer-Interaction-Stress-Fatigue-Detector/ml_integration
 
 # 2. Install Python dependencies
 pip install -r requirements.txt
@@ -93,9 +116,11 @@ pip install -r requirements.txt
 # 3. Start the PostgreSQL database
 docker-compose up -d
 
-# 4. (Optional) Train the global base model
-python train_final.py
+# 4. Run the tests (no database or server needed)
+python -m pytest
 ```
+
+The trained global model ships in `models/`. `train_final.py` retrains it, but needs the training features file, which is not published (see Limitations).
 
 The database runs on **port 5433** (mapped from the container's 5432) to avoid conflicts with a local Postgres instance.
 
@@ -103,7 +128,7 @@ The database runs on **port 5433** (mapped from the container's 5432) to avoid c
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | `postgresql://ml_user:ml_pass_2026@localhost:5433/ml_stress_db` | PostgreSQL connection string |
+| `DATABASE_URL` | `postgresql+psycopg2://ml_user:ml_pass_2026@localhost:5433/ml_stress_db` | PostgreSQL connection string |
 
 ## Usage
 
@@ -149,8 +174,7 @@ Contributions are welcome. Please open an issue first to discuss what you'd like
 
 ## License
 
-<!-- TODO: Choose a license at https://choosealicense.com and add a LICENSE file. -->
-No license has been specified yet. All rights reserved until a license is added.
+Released under the [MIT License](LICENSE).
 
 ## Authors
 

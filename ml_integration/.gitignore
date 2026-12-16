@@ -43,3 +43,9 @@ venv.bak/
 
 # Docker
 .dockerignore
+
+# Personal telemetry and per-user models (never commit)
+data/*.csv
+models/user_model*.pkl
+models/*_backup_*.pkl
+models/*GOLDEN*.pkl

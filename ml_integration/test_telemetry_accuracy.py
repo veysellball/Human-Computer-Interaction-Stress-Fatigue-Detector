@@ -2,6 +2,8 @@ import time
 import json
 import urllib.request
 import urllib.error
+
+import pytest
 from realtime_adapter import RealTimeFeatureExtractor
 
 def test_feature_extractor_accuracy():
@@ -41,12 +43,9 @@ def test_feature_extractor_accuracy():
     print(f"Beklenen Mouse Tıklama Sayısı: 2, Bulunan: {features.get('mouse_click_count')}")
     print(f"Beklenen Klavye Basım Sayısı: 5, Bulunan: {features.get('keydown_count')}")
     
-    if (features.get('mouse_click_count') == 2 and 
-        features.get('mouse_move_count') == 10 and 
-        features.get('keydown_count') == 5):
-        print("✅ Özellik Çıkarımı Doğru Çalışıyor!\n")
-    else:
-        print("❌ Özellik Çıkarımı Hatalı!\n")
+    assert features.get('mouse_move_count') == 10
+    assert features.get('mouse_click_count') == 2
+    assert features.get('keydown_count') == 5
 
 def test_api_endpoint_accuracy():
     print("--- 2. Uçtan Uca API Tampon Bellek (Buffer) Testi ---")
@@ -66,16 +65,8 @@ def test_api_endpoint_accuracy():
     
     try:
         response = urllib.request.urlopen(req)
-        data = json.loads(response.read().decode('utf-8'))
-        print("API Yanıtı:", data)
-        # Eğer buffer'da mouse olayı varsa veya buffer boşalmış ama bir tahmin döndürülmüşse başarılı say
-        if data.get("buffer_sizes", {}).get("mouse", 0) >= 1 or data.get("prediction") is not None:
-            print("✅ API Telemetriyi Başarıyla Alıyor ve Tamponluyor / İşliyor!\n")
-        else:
-            print("❌ API Telemetri Alma Sırasında Hata Var!\n")
     except urllib.error.URLError:
-        print("❌ Backend (main.py) açık değil. Lütfen 'python main.py' komutuyla başlatın.\n")
-
-if __name__ == "__main__":
-    test_feature_extractor_accuracy()
-    test_api_endpoint_accuracy()
+        pytest.skip("Backend is not running (start it with `uvicorn main:app`)")
+    data = json.loads(response.read().decode('utf-8'))
+    # Eğer buffer'da mouse olayı varsa veya buffer boşalmış ama bir tahmin döndürülmüşse başarılı say
+    assert data.get("buffer_sizes", {}).get("mouse", 0) >= 1 or data.get("prediction") is not None

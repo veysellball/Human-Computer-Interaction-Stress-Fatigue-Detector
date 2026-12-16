@@ -23,7 +23,7 @@ os.makedirs(MODELS_DIR, exist_ok=True)
 # Database
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql://ml_user:ml_pass_2026@localhost:5433/ml_stress_db"
+    "postgresql+psycopg2://ml_user:ml_pass_2026@localhost:5433/ml_stress_db"
 )
 
 
